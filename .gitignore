@@ -4,3 +4,9 @@ __pycache__/
 .env
 *.db
 .vscode/
+
+# Application logs
+logs/
+
+# Pytest cache
+.pytest_cache/

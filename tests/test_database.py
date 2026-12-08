@@ -1,3 +1,4 @@
+
 """
 VOID//STRIKE
 Database Manager Tests
@@ -5,22 +6,36 @@ Database Manager Tests
 
 import pytest
 
+from config import settings
 from database.db_manager import DatabaseManager
 
 
-def test_database_initialization():
+@pytest.fixture
+def db(tmp_path, monkeypatch):
 
-    db = DatabaseManager()
+    # Create a temporary database path
+    test_database = tmp_path / "test_voidstrike.db"
 
-    db.initialize()
+    # Override the application database path
+    monkeypatch.setattr(
+        settings,
+        "DATABASE_FILE",
+        test_database
+    )
+
+    # Initialize isolated database
+    database = DatabaseManager()
+    database.initialize()
+
+    return database
+
+
+def test_database_initialization(db):
 
     assert db.database_path.exists()
 
-def test_create_scan():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_create_scan(db):
 
     scan_id = db.create_scan(
         "192.168.1.10",
@@ -30,11 +45,8 @@ def test_create_scan():
     assert isinstance(scan_id, int)
     assert scan_id > 0
 
-def test_scan_status_transition():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_scan_status_transition(db):
 
     scan_id = db.create_scan(
         "192.168.1.20",
@@ -48,11 +60,8 @@ def test_scan_status_transition():
 
     assert result is True
 
-def test_reject_invalid_status_transition():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_reject_invalid_status_transition(db):
 
     scan_id = db.create_scan(
         "192.168.1.30",
@@ -69,11 +78,8 @@ def test_reject_invalid_status_transition():
 
     assert result is False
 
-def test_move_scan_to_trash():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_move_scan_to_trash(db):
 
     scan_id = db.create_scan(
         "192.168.1.40",
@@ -83,18 +89,14 @@ def test_move_scan_to_trash():
     result = db.move_to_trash(scan_id)
 
     active_scans = db.get_scans()
-
     trash_scans = db.get_trash()
 
     assert result is True
     assert all(scan[0] != scan_id for scan in active_scans)
     assert any(scan[0] == scan_id for scan in trash_scans)
 
-def test_restore_scan():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_restore_scan(db):
 
     scan_id = db.create_scan(
         "192.168.1.50",
@@ -106,18 +108,14 @@ def test_restore_scan():
     result = db.restore_scan(scan_id)
 
     active_scans = db.get_scans()
-
     trash_scans = db.get_trash()
 
     assert result is True
     assert any(scan[0] == scan_id for scan in active_scans)
     assert all(scan[0] != scan_id for scan in trash_scans)
 
-def test_permanently_delete_scan():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_permanently_delete_scan(db):
 
     scan_id = db.create_scan(
         "192.168.1.60",
@@ -135,11 +133,8 @@ def test_permanently_delete_scan():
     assert all(scan[0] != scan_id for scan in active_scans)
     assert all(scan[0] != scan_id for scan in trash_scans)
 
-def test_cleanup_expired_trash():
 
-    db = DatabaseManager()
-
-    db.initialize()
+def test_cleanup_expired_trash(db):
 
     scan_id = db.create_scan(
         "192.168.1.70",
@@ -151,11 +146,14 @@ def test_cleanup_expired_trash():
     connection = db.connect()
 
     try:
-        connection.execute("""
+        connection.execute(
+            """
             UPDATE scan_history
             SET deleted_at = datetime('now', '-31 days')
             WHERE id = ?
-        """, (scan_id,))
+            """,
+            (scan_id,)
+        )
 
         connection.commit()
 
@@ -169,23 +167,14 @@ def test_cleanup_expired_trash():
     assert deleted_count >= 1
     assert all(scan[0] != scan_id for scan in trash_scans)
 
-import pytest
 
-def test_reject_empty_target():
-
-    db = DatabaseManager()
-
-    db.initialize()
+def test_reject_empty_target(db):
 
     with pytest.raises(ValueError):
         db.create_scan("", "NETWORK")
 
 
-def test_reject_empty_scan_type():
-
-    db = DatabaseManager()
-
-    db.initialize()
+def test_reject_empty_scan_type(db):
 
     with pytest.raises(ValueError):
         db.create_scan("192.168.1.80", "")
